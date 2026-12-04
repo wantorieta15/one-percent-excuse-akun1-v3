@@ -50,6 +50,10 @@ tab-hoarder that dies the instant its limit is crossed.
     save-your-work, no update gag, no boss, no email.
   - 81 characters, 1 line, well inside the 1-200 gate.
 
+Reviser note: this file was rewritten from the builder version
+into a class-based layout. The entry text is unchanged and the
+output is byte-identical.
+
 Output contract (do not change)
 -------------------------------
 - entry.txt contains exactly one line: the ENTRY string below.
@@ -63,59 +67,64 @@ import json
 import os
 import sys
 
-ENTRY = "I survived 47 tabs on 1% for 3 hours. You opened tab 48. I resigned mid-sentence."
 
-ENTRY_FILENAME = "entry.txt"
+class OnePercentExcuse:
+    """Holds the frozen v3 line and knows where to publish it."""
 
-DEFAULT_OUTPUT_DIR = "/output"
+    TEXT = (
+        "I survived 47 tabs on 1% for 3 hours. "
+        "You opened tab 48. "
+        "I resigned mid-sentence."
+    )
+
+    FILENAME = "entry.txt"
+    FALLBACK_DIR = "/output"
+    ENV_VAR = "MAKEFUN_OUTPUT_DIR"
+
+    def __init__(self):
+        self.text = self.TEXT
+
+    def output_dir(self):
+        """Directory for entry.txt: harness dir, else /output."""
+        configured = os.environ.get(self.ENV_VAR)
+        if configured:
+            return configured
+        return self.FALLBACK_DIR
+
+    def destination(self):
+        """Full path of the file this program writes."""
+        return os.path.join(self.output_dir(), self.FILENAME)
+
+    def publish(self):
+        """Write exactly one line, no trailing newline, mode 0644."""
+        path = self.destination()
+        parent = os.path.dirname(path)
+        if parent:
+            os.makedirs(parent, exist_ok=True)
+        stream = open(path, "w", encoding="utf-8", newline="")
+        try:
+            stream.write(self.text)
+        finally:
+            stream.close()
+        os.chmod(path, 0o644)
+        return path
+
+    def summary(self, path):
+        """JSON summary of what was written, for the run log."""
+        payload = {
+            "path": path,
+            "characters": len(self.text),
+            "lines": 1,
+        }
+        return json.dumps(payload)
 
 
-def resolve_output_dir():
-    """Return the directory entry.txt goes in.
-
-    The harness sets MAKEFUN_OUTPUT_DIR; a plain local run falls
-    back to /output, matching the bounty contract.
-    """
-    configured = os.environ.get("MAKEFUN_OUTPUT_DIR")
-    if configured:
-        return configured
-    return DEFAULT_OUTPUT_DIR
-
-
-def entry_path():
-    """Full path of the file this program writes."""
-    return os.path.join(resolve_output_dir(), ENTRY_FILENAME)
-
-
-def write_entry(path, text):
-    """Write exactly one line, no trailing newline, mode 0644."""
-    parent = os.path.dirname(path)
-    if parent:
-        os.makedirs(parent, exist_ok=True)
-    handle = open(path, "w", encoding="utf-8", newline="")
-    try:
-        handle.write(text)
-    finally:
-        handle.close()
-    os.chmod(path, 0o644)
-
-
-def report(path, text):
-    """Print a small JSON summary of what was written."""
-    summary = {
-        "path": path,
-        "characters": len(text),
-        "lines": 1,
-    }
-    sys.stdout.write(json.dumps(summary) + "\n")
-
-
-def main():
-    path = entry_path()
-    write_entry(path, ENTRY)
-    report(path, ENTRY)
+def run():
+    entry = OnePercentExcuse()
+    path = entry.publish()
+    sys.stdout.write(entry.summary(path) + "\n")
     return 0
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    sys.exit(run())
